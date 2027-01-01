@@ -189,7 +189,7 @@ textarea{min-height:90px;resize:vertical}
 <footer><div class="wrap">LE CARTEL • DAYZ • SANS CHEF • HUIT MEMBRES • UNE SEULE IDENTITÉ</div></footer>
 <script>
 const safe=s=>String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;", "'":"&#39;"}[c]));
-const defaultMembers=["PIT","DEACON","YAZON","THOMAHAWK","SOSOFOUED","LAULAU","AMA","CARPLEX"];
+const defaultMembers=["PIT","DEACON","YAZON","THOMAS-HAWK","SOSOFOUED","LAULAU","AMA","CARPLEX"];
 let members=(()=>{try{const saved=JSON.parse(localStorage.getItem("cartel_members_v1"));return Array.isArray(saved)&&saved.every(x=>typeof x==="string")?saved:defaultMembers.slice()}catch{return defaultMembers.slice()}})();
 function renderMembers(){
  document.getElementById("memberList").innerHTML=members.map((n,i)=>`<div class="member span-3"><div class="memberIcon">${String(i+1).padStart(2,"0")}</div><div><strong>${safe(n)}</strong><small> Membre du collectif</small></div></div>`).join("");
