@@ -252,4 +252,69 @@ document.getElementById("addMemberBtn").onclick=()=>{const input=document.getEle
 document.getElementById("saveMembersBtn").onclick=()=>{members=members.map(n=>n.trim()).filter(Boolean);if(!members.length){document.getElementById("adminStatus").textContent="Il faut conserver au moins un membre.";return}localStorage.setItem("cartel_members_v1",JSON.stringify(members));renderMembers();document.getElementById("adminStatus").textContent="Liste enregistrée sur cet appareil uniquement.";};
 document.getElementById("resetMembersBtn").onclick=()=>{if(!confirm("Rétablir la liste initiale des huit membres ?"))return;members=defaultMembers.slice();localStorage.setItem("cartel_members_v1",JSON.stringify(members));renderMembers();document.getElementById("adminStatus").textContent="Liste initiale rétablie sur cet appareil.";};
 </script>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+(async()=>{
+ const {createClient}=window.supabase;
+ const sb=createClient("https://zsxqqfjamkezdtzpwegh.supabase.co","sb_publishable_ncVai0o8KRs-SGQp_2d-Mw__yzq6M6L");
+ const panel=document.querySelector("#espace .panel");
+ panel.innerHTML=`
+ <h3>Espace membres — Le Cartel</h3>
+ <p class="notice">Crée ton compte ou connecte-toi pour publier des photos, clips et musiques. Les médias publiés sont visibles par tous les visiteurs.</p>
+ <label for="cartelName">Nom de membre</label><select id="cartelName"><option>PIT</option><option>DEACON</option><option>YAZON</option><option>THOMAS-HAWK</option><option>SOSOFOUED</option><option>LAULAU</option><option>AMA</option><option>CARPLEX</option></select>
+ <label for="cartelEmail">Adresse e-mail</label><input id="cartelEmail" type="email" autocomplete="email" placeholder="ton@email.com">
+ <label for="cartelPassword">Mot de passe</label><input id="cartelPassword" type="password" autocomplete="current-password" placeholder="6 caractères minimum">
+ <div class="actions"><button class="goldbtn" id="cartelSignup">Créer mon compte</button><button class="ghostbtn" id="cartelLogin">Connexion</button><button class="ghostbtn" id="cartelLogout" hidden>Déconnexion</button></div>
+ <p id="cartelAuthStatus" class="notice" aria-live="polite"></p>
+ <div id="cartelPublisher" hidden><div class="rule"></div><h3>Publier un média</h3>
+ <label for="cartelTitle">Titre / légende</label><input id="cartelTitle" maxlength="100" placeholder="Titre de la publication">
+ <label for="cartelType">Rubrique</label><select id="cartelType"><option value="photo">Galerie photo</option><option value="video">Vidéothèque</option><option value="audio">Musique / audio</option></select>
+ <label for="cartelFile">Fichier (50 Mo maximum)</label><input id="cartelFile" type="file" accept="image/*,video/*,audio/*">
+ <button class="goldbtn" id="cartelPublish">Publier pour toute l'équipe</button><p id="cartelPublishStatus" class="notice"></p></div>`;
+ const $=id=>document.getElementById(id);
+ const lists={photo:"photoList",video:"videoList",audio:"audioList"};
+ const status=t=>$("cartelAuthStatus").textContent=t;
+ async function renderShared(){
+  const {data,error}=await sb.from("cartel_media").select("*").order("created_at",{ascending:false});
+  if(error){console.error(error);return}
+  Object.values(lists).forEach(id=>$(id).innerHTML="");
+  for(const p of data||[]){
+   const {data:u}=sb.storage.from("cartel-media").getPublicUrl(p.storage_path);
+   const card=document.createElement("article");card.className="mediaCard";
+   const media=p.media_type==="photo"?document.createElement("img"):p.media_type==="video"?document.createElement("video"):document.createElement("audio");
+   media.src=u.publicUrl;if(p.media_type!=="photo"){media.controls=true;media.preload="metadata"}else media.alt=p.title;
+   card.appendChild(media);const caption=document.createElement("div");caption.className="caption";caption.textContent=p.title;card.appendChild(caption);
+   const by=document.createElement("small");by.textContent="Par "+p.uploader_name+" • partagé";card.appendChild(by);$(lists[p.media_type]).appendChild(card);
+  }
+  for(const [type,id] of Object.entries(lists))if(!$(id).children.length)$(id).innerHTML='<div class="empty"><b>Aucun média publié</b>Les publications de l’équipe apparaîtront ici.</div>';
+ }
+ async function refreshAuth(){
+  const {data}=await sb.auth.getSession(),session=data.session;
+  $("cartelPublisher").hidden=!session;$("cartelLogout").hidden=!session;
+  $("cartelSignup").hidden=!!session;$("cartelLogin").hidden=!!session;
+  if(session)status("Connecté. Tu peux publier pour le collectif.");
+  await renderShared();
+ }
+ $("cartelSignup").onclick=async()=>{const email=$("cartelEmail").value.trim(),password=$("cartelPassword").value,name=$("cartelName").value;if(!email||password.length<6){status("Entre une adresse e-mail et un mot de passe d’au moins 6 caractères.");return}const {error}=await sb.auth.signUp({email,password,options:{data:{display_name:name}}});status(error?error.message:"Compte créé. Vérifie ta boîte mail si une confirmation est demandée, puis connecte-toi.")};
+ $("cartelLogin").onclick=async()=>{const {error}=await sb.auth.signInWithPassword({email:$("cartelEmail").value.trim(),password:$("cartelPassword").value});status(error?error.message:"Connexion réussie.");await refreshAuth()};
+ $("cartelLogout").onclick=async()=>{await sb.auth.signOut();status("Déconnecté.");await refreshAuth()};
+ $("cartelPublish").onclick=async()=>{
+  const file=$("cartelFile").files[0],type=$("cartelType").value,title=$("cartelTitle").value.trim()||file?.name||"Publication";
+  if(!file){$("cartelPublishStatus").textContent="Choisis un fichier.";return}
+  if(file.size>52428800){$("cartelPublishStatus").textContent="Fichier trop volumineux : maximum 50 Mo.";return}
+  if((type==="photo"&&!file.type.startsWith("image/"))||(type==="video"&&!file.type.startsWith("video/"))||(type==="audio"&&!file.type.startsWith("audio/"))){$("cartelPublishStatus").textContent="Le format ne correspond pas à la rubrique.";return}
+  const {data:{user}}=await sb.auth.getUser();if(!user){$("cartelPublishStatus").textContent="Reconnecte-toi.";return}
+  const path=user.id+"/"+Date.now()+"-"+file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
+  $("cartelPublishStatus").textContent="Envoi en cours…";
+  const up=await sb.storage.from("cartel-media").upload(path,file,{upsert:false});
+  if(up.error){$("cartelPublishStatus").textContent=up.error.message;return}
+  const ins=await sb.from("cartel_media").insert({title,media_type:type,storage_path:path,uploader_id:user.id,uploader_name:$("cartelName").value});
+  if(ins.error){$("cartelPublishStatus").textContent=ins.error.message;return}
+  $("cartelPublishStatus").textContent="Publication partagée avec succès."; $("cartelFile").value="";$("cartelTitle").value="";await renderShared();
+ };
+ sb.auth.onAuthStateChange(()=>{setTimeout(refreshAuth,0)});
+ await refreshAuth();
+})();
+</script>
 </body></html>
